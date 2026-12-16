@@ -21,6 +21,8 @@ public static class ModdedEmotes
     private static IReadOnlyList<EmoteEntry>? allEntries;
     private static Dictionary<string, EmoteEntry>? catalogByName;
     private static Dictionary<string, List<string>>? namesByKey;
+    private static IReadOnlyDictionary<uint, Stance>? sitStances;
+    private static string? lastPoseSummary;
 
     // Gelesene Moddateien je Mod. Der Stempel aus Aenderungszeiten und Groessen sagt, ob neu gelesen werden muss.
     private static readonly Dictionary<string, (long Stamp, ModLayout? Layout)> layoutCache = new(StringComparer.Ordinal);
@@ -31,6 +33,10 @@ public static class ModdedEmotes
     /// </summary>
     public static ModIndex Index { get; private set; } = ModIndex.Empty;
 
+    /// <summary>Die Haltung, zu der dieses Emote gehoert (Sitzen, Boden, Doesen), oder null.</summary>
+    public static Stance? StanceOf(uint emoteId) =>
+        sitStances is not null && sitStances.TryGetValue(emoteId, out var stance) ? stance : null;
+
     public static IReadOnlyList<ModdedEmote> Find(IDataManager data)
     {
         var entries = allEntries ??= EmoteCatalog.LoadAll(data);
@@ -40,6 +46,10 @@ public static class ModdedEmotes
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.CurrentCultureIgnoreCase);
 
         var byKey = namesByKey ??= BuildKeyMap(entries);
+        // Ein leeres Ergebnis wird nicht festgehalten: Fehlt die Tabelle beim ersten Aufbau, kommt der naechste wieder dran.
+        if (sitStances is not { Count: > 0 })
+            sitStances = EmoteCatalog.LoadSitStances(data);
+        var sit = sitStances;
         var root = PenumbraBridge.GetModRoot();
 
         // Alle installierten Mods, auch abgeschaltete: Was ein Mod aendert, sagt Penumbra unabhaengig davon,
@@ -50,6 +60,14 @@ public static class ModdedEmotes
                 .ToList(),
             mod => root is null ? null : ReadLayout(root, mod),
             key => byKey.TryGetValue(key, out var names) ? names : []);
+
+        // Find laeuft auch alle 30 s als Rueckfall; die Zeile kommt nur, wenn sich etwas geaendert hat.
+        var poseSummary = $"Pose variants: {Index.PoseVariantCount} variants for {Index.PoseCount} poses from {Index.PoseModCount} mods.";
+        if (poseSummary != lastPoseSummary)
+        {
+            Plugin.Log.Information(poseSummary);
+            lastPoseSummary = poseSummary;
+        }
 
         // Ob gerade eine Mod wirkt, sagt die Sammlung: Sie enthaelt nur, was eingeschaltet ist.
         const string prefix = "Emote: ";
@@ -71,7 +89,49 @@ public static class ModdedEmotes
             }
         }
 
+        AddSitEmotes(result, entries, sit);
+
         return [.. result.OrderBy(m => m.Emote.Name, StringComparer.CurrentCulture)];
+    }
+
+    /// <summary>
+    /// Sitz-Emotes stehen in der Liste, sobald eine installierte Mod eine Pose ihrer Haltung aendert; gedaempft sind
+    /// sie, wenn weder eine Emote- noch eine dieser Pose-Mods eingeschaltet ist. Penumbra wird dafuer einmal je Mod gefragt.
+    /// </summary>
+    private static void AddSitEmotes(List<ModdedEmote> result, IReadOnlyList<EmoteEntry> entries, IReadOnlyDictionary<uint, Stance> sit)
+    {
+        var collection = PenumbraBridge.GetOwnCollection();
+        var enabled = new Dictionary<string, bool>(StringComparer.Ordinal);
+
+        bool IsEnabled(ModRef mod)
+        {
+            if (!enabled.TryGetValue(mod.Directory, out var on))
+            {
+                on = collection is { } c
+                    && PenumbraBridge.GetModSetting(c, mod.Directory, mod.Name) is { Code: 0, Enabled: true };
+                enabled[mod.Directory] = on;
+            }
+
+            return on;
+        }
+
+        foreach (var (id, stance) in sit)
+        {
+            var poseMods = Index.ModsOfStance(stance);
+            if (poseMods.Count == 0 || entries.FirstOrDefault(e => e.Id == id) is not { } emote)
+                continue;
+
+            var at = result.FindIndex(m => m.Emote.Id == id);
+            var existing = at >= 0 ? result[at] : null;
+            var mods = (existing?.Mods ?? []).Concat(poseMods.Select(m => m.Name)).Distinct().ToList();
+            var noneActive = (existing?.NoneActive ?? true) && !poseMods.Any(IsEnabled);
+            var merged = new ModdedEmote(emote, mods, noneActive);
+
+            if (at >= 0)
+                result[at] = merged;
+            else
+                result.Add(merged);
+        }
     }
 
     /// <summary>ActionTimeline-Schluessel (klein) zu den Namen der Emotes, die ihn nutzen.</summary>

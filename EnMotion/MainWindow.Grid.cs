@@ -442,7 +442,8 @@ public sealed partial class MainWindow
         if (angeheftet)
             DrawHerz(liste, ecke, max, kante, a);
 
-        var anzahl = ModdedEmotes.Index.VariantsOf(m.Emote.Name).Count;
+        var anzahl = ModdedEmotes.Index.VariantsOf(m.Emote.Name).Count
+            + (ModdedEmotes.StanceOf(id) is { } haltung ? ModdedEmotes.Index.StanceVariantsOf(haltung).Count : 0);
         if (anzahl >= 2)
             DrawBadge(liste, ecke, max, anzahl, a);
 
@@ -493,116 +494,9 @@ public sealed partial class MainWindow
         if (ImGui.Selectable(Loc.T("Copy command", "Befehl kopieren")))
             ImGui.SetClipboardText(m.Emote.TextCommand);
 
-        var varianten = ModdedEmotes.Index.VariantsOf(m.Emote.Name);
-        if (varianten.Count > 0)
-        {
-            ImGui.Separator();
-            ImGui.TextColored(Theme.Muted, Loc.T("Variant", "Variante"));
-
-            // Penumbra wird beim Oeffnen des Menues und nach einer Wahl gefragt, nicht in jedem Frame.
-            if (ImGui.IsWindowAppearing() || variantEmote != id)
-            {
-                wirkend = ModVariants.Effective(m);
-                variantEmote = id;
-            }
-
-            DrawVarianten(m, varianten);
-
-            if (ModVariants.HasChoice(id)
-                && ImGui.Selectable(Loc.T("Back to Penumbra setting", "Zurück zur Penumbra-Einstellung")))
-            {
-                ModVariants.Reset(m);
-                variantEmote = 0;
-            }
-        }
+        DrawEmoteVarianten(m);
 
         ImGui.EndPopup();
-    }
-
-    private uint variantEmote;
-    private Variant? wirkend;
-
-    private static string Bezeichnung(Variant v, bool alleine) =>
-        v.Option ?? (alleine ? v.Mod.Name : Loc.T("Default", "Standard"));
-
-    /// <summary>
-    /// Die Varianten nach Mod gruppiert: der Mod-Name als Ueberschrift, darunter die Optionen. Eine Mod, deren
-    /// Aenderung nur in den Standarddateien liegt, ist ein einzelner Eintrag. Bei vielen Eintraegen scrollt die Liste.
-    /// </summary>
-    private void DrawVarianten(ModdedEmote m, IReadOnlyList<VariantEntry> varianten)
-    {
-        var gruppen = varianten.GroupBy(v => v.Variant.Mod).Select(g => g.ToList()).ToList();
-        var zeilen = 0;
-        var breite = 0f;
-
-        foreach (var g in gruppen)
-        {
-            var alleine = g.Count == 1 && !g[0].Variant.IsOption;
-            zeilen += alleine ? 1 : g.Count + 1;
-            breite = Math.Max(breite, ImGui.CalcTextSize(g[0].Variant.Mod.Name).X);
-            foreach (var v in g)
-                breite = Math.Max(breite, ImGui.CalcTextSize(Bezeichnung(v.Variant, alleine)).X + Widgets.S(16f));
-        }
-
-        var hoehe = Math.Min(zeilen * ImGui.GetTextLineHeightWithSpacing() + Widgets.S(4f), Widgets.S(320f));
-        var scroll = zeilen * ImGui.GetTextLineHeightWithSpacing() > Widgets.S(320f) ? Widgets.S(18f) : 0f;
-
-        if (!ImGui.BeginChild("##varianten", new Vector2(breite + Widgets.S(40f) + scroll, hoehe)))
-        {
-            ImGui.EndChild();
-            return;
-        }
-
-        foreach (var g in gruppen)
-        {
-            var alleine = g.Count == 1 && !g[0].Variant.IsOption;
-
-            if (!alleine)
-                ImGui.TextColored(Theme.AccentLight, g[0].Variant.Mod.Name);
-
-            foreach (var eintrag in g)
-            {
-                var v = eintrag.Variant;
-                var schluessel = $"{v.Mod.Directory}/{v.Group}/{v.Option}";
-
-                if (!alleine)
-                    ImGui.Indent(Widgets.S(8f));
-
-                if (ImGui.MenuItem($"{Bezeichnung(v, alleine)}##{schluessel}", string.Empty, v == wirkend, true))
-                {
-                    ModVariants.Choose(m, v);
-                    variantEmote = 0;
-                }
-
-                if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip(VariantenHinweis(v, m.Emote.Name));
-
-                if (!alleine)
-                    ImGui.Unindent(Widgets.S(8f));
-            }
-        }
-
-        ImGui.EndChild();
-    }
-
-    private static string VariantenHinweis(Variant variant, string emote)
-    {
-        const int Grenze = 8;
-
-        var andere = ModdedEmotes.Index.EmotesOf(variant)
-            .Where(e => !string.Equals(e, emote, StringComparison.CurrentCultureIgnoreCase))
-            .ToList();
-
-        var text = variant.Group is null ? string.Empty : $"{Loc.T("Group", "Gruppe")}: {variant.Group}\n";
-
-        if (andere.Count == 0)
-            return text + Loc.T("Changes no other emote.", "Ändert kein weiteres Emote.");
-
-        var liste = string.Join(", ", andere.Take(Grenze));
-        if (andere.Count > Grenze)
-            liste += Loc.T($" and {andere.Count - Grenze} more", $" und {andere.Count - Grenze} weitere");
-
-        return text + Loc.T($"Also changes: {liste}", $"Ändert auch: {liste}");
     }
 
     /// <summary>

@@ -8,21 +8,21 @@ public static class VariantSettings
 {
     /// <summary>
     /// Wendet die Wahlen nacheinander auf die Optionen der Mod an. Je Wahl werden die Optionen mit Mehrfachauswahl
-    /// abgewaehlt, die dasselbe Emote aendern, dann die gewaehlte Option eingeschaltet; in einer Gruppe mit
+    /// abgewaehlt, die dasselbe Emote oder dieselbe Pose aendern, dann die gewaehlte Option eingeschaltet; in einer Gruppe mit
     /// Einzelauswahl wird sie die Auswahl der Gruppe. Eine Wahl der Mod als Ganzes schaltet nur ab. Gruppen mit
-    /// Einzelauswahl, die das Emote ebenfalls aendern, bleiben, weil dort immer etwas gewaehlt sein muss.
+    /// Einzelauswahl, die das Ziel ebenfalls aendern, bleiben, weil dort immer etwas gewaehlt sein muss.
     /// </summary>
     public static Dictionary<string, List<string>> Apply(
         ModLayout? layout,
         IReadOnlyDictionary<string, IReadOnlyList<string>> current,
-        IEnumerable<(string Emote, Variant Variant)> choices,
-        Func<string, IEnumerable<(string Group, string Option)>> optionsChangingEmote)
+        IEnumerable<(ChoiceTarget Target, Variant Variant)> choices,
+        Func<ChoiceTarget, IEnumerable<(string Group, string Option)>> optionsChangingTarget)
     {
         var result = current.ToDictionary(kv => kv.Key, kv => kv.Value.ToList(), StringComparer.Ordinal);
 
-        foreach (var (emote, variant) in choices)
+        foreach (var (target, variant) in choices)
         {
-            foreach (var (group, option) in optionsChangingEmote(emote))
+            foreach (var (group, option) in optionsChangingTarget(target))
             {
                 if (layout is not null && layout.IsMulti(group) && result.TryGetValue(group, out var selected))
                     selected.Remove(option);

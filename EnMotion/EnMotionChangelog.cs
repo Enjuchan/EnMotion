@@ -5,6 +5,15 @@ public static class EnMotionChangelog
 {
     public static readonly IReadOnlyList<ChangelogEntry> Entries =
     [
+        new("0.2.6.0", "2026-12-16",
+        [
+            new("Poses have variants too: right-click a pose chip in the Poses tab or in the favourites row to choose which mod or option plays that pose. Covered are standing, sitting in a chair, sitting on the ground and dozing. Options such as \"Kitty Cuddles\" from Eorzean Nightlife, which change sitting poses instead of an emote, now show up.",
+                "Auch Posen haben jetzt Varianten: Rechtsklick auf einen Pose-Chip im Posen-Reiter oder in der Favoritenreihe wählt, welche Mod oder Option diese Pose spielt. Erfasst sind Stehen, Sitzen auf dem Stuhl, Sitzen auf dem Boden und Dösen. Optionen wie „Kitty Cuddles“ aus Eorzean Nightlife, die Sitzposen statt eines Emotes ändern, tauchen damit auf."),
+            new("Right-clicking Sit or Sit on Ground also lists the mods that change poses of that stance, with the poses they affect. These emotes now appear in the list as soon as such a mod is installed. \"Reset poses\" undoes the choices for that stance.",
+                "Rechtsklick auf das Sitz-Emote für Stuhl oder Boden zeigt zusätzlich die Mods, die Posen dieser Haltung ändern, samt den betroffenen Posen. Diese Emotes erscheinen jetzt in der Liste, sobald eine solche Mod installiert ist. „Posen zurücksetzen“ nimmt die Wahlen dieser Haltung zurück."),
+            new("Every mod list in the right-click menu has a search field that filters by mod and option name.",
+                "Jede Mod-Liste im Rechtsklick-Menü hat ein Suchfeld, das nach Mod- und Optionsnamen filtert."),
+        ]),
         new("0.2.5.0", "2026-10-28",
         [
             new("Choose a variant per emote: right-click a tile and pick one under Variant. For collection mods such as Eorzean Nightlife the variants are the single options of the mod, grouped by mod; other mods count as one entry. The choice is temporary and does not change your Penumbra settings; other players see it through Lightless. \"Back to Penumbra setting\" undoes it, and closing EnMotion removes every choice.",

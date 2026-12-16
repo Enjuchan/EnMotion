@@ -40,30 +40,119 @@ public static class ModVariants
         return VariantSettings.Effective(ModdedEmotes.Index.VariantsOf(emote.Emote.Name), mod => states.GetValueOrDefault(mod));
     }
 
-    public static void Choose(ModdedEmote emote, Variant variant)
+    public static void Choose(ModdedEmote emote, Variant variant) =>
+        Choose([ChoiceTarget.ForEmote(emote.Emote.Name, emote.Emote.Id)], variant);
+
+    public static void Reset(ModdedEmote emote) => Reset(ChoiceTarget.ForEmote(emote.Emote.Name, emote.Emote.Id));
+
+    // ------------------------------------------------------------------ Posen
+
+    /// <summary>Ob EnMotion fuer diese Pose eine Variante gesetzt hat.</summary>
+    public static bool HasChoice(PoseRef pose) => book.ChosenFor(ChoiceTarget.ForPose(pose)) is not null;
+
+    /// <summary>Ob EnMotion fuer irgendeine Pose der Haltung eine Variante gesetzt hat.</summary>
+    public static bool HasPoseChoices(Stance stance) => book.HasChoiceIn(stance);
+
+    /// <summary>Die Variante, die fuer diese Pose wirkt, wie bei <see cref="Effective(ModdedEmote)"/> fuer Emotes.</summary>
+    public static Variant? Effective(PoseRef pose)
     {
+        if (PenumbraBridge.GetOwnCollection() is not { } collection)
+            return null;
+
+        var states = StatesOf(collection, ModdedEmotes.Index.ModsOf(pose));
+        return VariantSettings.Effective(ModdedEmotes.Index.VariantsOf(pose), mod => states.GetValueOrDefault(mod));
+    }
+
+    /// <summary>Die wirkende Variante jeder Pose der Haltung ab Index 1; ein Penumbra-Aufruf je Mod.</summary>
+    public static Dictionary<PoseRef, Variant?> EffectiveInStance(Stance stance)
+    {
+        var result = new Dictionary<PoseRef, Variant?>();
+
+        if (PenumbraBridge.GetOwnCollection() is not { } collection)
+            return result;
+
+        var index = ModdedEmotes.Index;
+        var states = StatesOf(collection, index.ModsOfStance(stance));
+
+        foreach (var pose in index.StanceVariantsOf(stance).SelectMany(v => v.Poses).Distinct())
+            result[pose] = VariantSettings.Effective(index.VariantsOf(pose), mod => states.GetValueOrDefault(mod));
+
+        return result;
+    }
+
+    public static void Choose(PoseRef pose, Variant variant) => Choose([ChoiceTarget.ForPose(pose)], variant);
+
+    /// <summary>Waehlt die Variante fuer jede Pose der Haltung ab Index 1, die sie aendert.</summary>
+    public static void ChooseStance(Stance stance, Variant variant) =>
+        Choose(ModdedEmotes.Index.PosesOf(variant)
+            .Where(p => p.Stance == stance && p.Index >= 1)
+            .Select(ChoiceTarget.ForPose)
+            .ToList(), variant);
+
+    public static void Reset(PoseRef pose) => Reset(ChoiceTarget.ForPose(pose));
+
+    /// <summary>Nimmt alle Pose-Wahlen der Haltung heraus; Emote-Wahlen und andere Haltungen bleiben.</summary>
+    public static void ResetStance(Stance stance)
+    {
+        var mods = book.ReleaseStance(stance);
+        if (mods.Count == 0)
+            return;
+
         if (PenumbraBridge.GetOwnCollection() is not { } collection)
         {
             ReportFailure(PenumbraBridge.Failed);
             return;
         }
 
-        // Erst die Mod der bisherigen Wahl, dann die neue: So rechnet die neue Prioritaet ohne die alte Einstellung.
-        foreach (var mod in book.Choose(emote.Emote.Id, emote.Emote.Name, variant))
+        foreach (var mod in mods)
+        {
+            var code = Apply(collection, mod);
+            if (code != 0)
+                ReportFailure(code);
+        }
+    }
+
+    private static void Choose(IReadOnlyList<ChoiceTarget> targets, Variant variant)
+    {
+        if (targets.Count == 0)
+            return;
+
+        if (PenumbraBridge.GetOwnCollection() is not { } collection)
+        {
+            ReportFailure(PenumbraBridge.Failed);
+            return;
+        }
+
+        // Erst die Mods der bisherigen Wahlen, dann die neue: So rechnet die neue Prioritaet ohne die alten Einstellungen.
+        var affected = new List<ModRef>();
+        foreach (var target in targets)
+        {
+            foreach (var mod in book.Choose(target, variant))
+            {
+                if (mod != variant.Mod && !affected.Contains(mod))
+                    affected.Add(mod);
+            }
+        }
+
+        affected.Add(variant.Mod);
+
+        foreach (var mod in affected)
         {
             var code = Apply(collection, mod);
             if (code != 0)
             {
-                book.Release(emote.Emote.Id);
+                foreach (var target in targets)
+                    book.Release(target);
+
                 ReportFailure(code);
                 return;
             }
         }
     }
 
-    public static void Reset(ModdedEmote emote)
+    private static void Reset(ChoiceTarget target)
     {
-        if (book.Release(emote.Emote.Id) is not { } mod)
+        if (book.Release(target) is not { } mod)
             return;
 
         if (PenumbraBridge.GetOwnCollection() is not { } collection)
@@ -100,11 +189,11 @@ public static class ModVariants
         var options = VariantSettings.Apply(
             index.LayoutOf(mod.Directory),
             saved.Options,
-            choices.Select(c => (c.EmoteName, c.Variant)),
-            emote => index.OptionsOf(mod.Directory, emote));
+            choices.Select(c => (c.Target, c.Variant)),
+            target => index.OptionsOf(mod.Directory, target));
 
         // Die Prioritaet muss fuer jedes gewaehlte Emote reichen.
-        var priority = choices.Max(c => ModPriority.Target(mod.Directory, Settings(collection, c.EmoteName)));
+        var priority = choices.Max(c => ModPriority.Target(mod.Directory, Settings(collection, c.Target)));
 
         return PenumbraBridge.SetTemporary(
             mod.Directory,
@@ -113,14 +202,25 @@ public static class ModVariants
             options.ToDictionary(kv => kv.Key, kv => (IReadOnlyList<string>)kv.Value));
     }
 
-    private static IEnumerable<ModSetting> Settings(Guid collection, string emoteName)
+    private static IEnumerable<ModSetting> Settings(Guid collection, ChoiceTarget target)
     {
-        foreach (var mod in ModdedEmotes.Index.ModsOf(emoteName))
+        var mods = target.Pose is { } pose ? ModdedEmotes.Index.ModsOf(pose) : ModdedEmotes.Index.ModsOf(target.EmoteName);
+
+        foreach (var mod in mods)
         {
             var s = PenumbraBridge.GetModSetting(collection, mod.Directory, mod.Name);
             if (s.Code == 0)
                 yield return new ModSetting(mod.Directory, s.Enabled, s.Priority);
         }
+    }
+
+    private static Dictionary<ModRef, ModState?> StatesOf(Guid collection, IEnumerable<ModRef> mods)
+    {
+        var states = new Dictionary<ModRef, ModState?>();
+        foreach (var mod in mods)
+            states[mod] = StateOf(collection, mod, ignoreTemporary: false);
+
+        return states;
     }
 
     private static ModState? StateOf(Guid collection, ModRef mod, bool ignoreTemporary)

@@ -51,6 +51,8 @@ public class ModVariantsTests
           "FileSwaps": {}, "Manipulations": [] }
         """;
 
+    private static ChoiceTarget E(string name) => ChoiceTarget.ForEmote(name);
+
     private static ModLayout PackLayout() => ModLayoutReader.Parse(null, [GroupJson, SingleJson]);
 
     private static ModIndex Index() => ModIndex.Build(
@@ -159,8 +161,8 @@ public class ModVariantsTests
         var result = VariantSettings.Apply(
             index.LayoutOf("pack"),
             current,
-            [("Harvest Dance", new Variant(Pack, "Party-Pack", "Click Flash"))],
-            emote => index.OptionsOf("pack", emote));
+            [(E("Harvest Dance"), new Variant(Pack, "Party-Pack", "Click Flash"))],
+            target => index.OptionsOf("pack", target));
 
         Assert.Equal(["Anderes", "Click Flash"], result["Party-Pack"]);
         Assert.Equal(["B"], result["Mode"]);
@@ -175,8 +177,8 @@ public class ModVariantsTests
         var result = VariantSettings.Apply(
             index.LayoutOf("pack"),
             current,
-            [("Harvest Dance", new Variant(Pack, "Mode", "A"))],
-            emote => index.OptionsOf("pack", emote));
+            [(E("Harvest Dance"), new Variant(Pack, "Mode", "A"))],
+            target => index.OptionsOf("pack", target));
 
         Assert.Equal(["A"], result["Mode"]);
         Assert.Empty(result["Party-Pack"]);
@@ -191,8 +193,8 @@ public class ModVariantsTests
         var result = VariantSettings.Apply(
             index.LayoutOf("pack"),
             current,
-            [("Harvest Dance", new Variant(Pack))],
-            emote => index.OptionsOf("pack", emote));
+            [(E("Harvest Dance"), new Variant(Pack))],
+            target => index.OptionsOf("pack", target));
 
         Assert.Equal(["Anderes"], result["Party-Pack"]);
         Assert.Equal(["A"], result["Mode"]);
@@ -208,10 +210,10 @@ public class ModVariantsTests
             index.LayoutOf("pack"),
             current,
             [
-                ("Harvest Dance", new Variant(Pack, "Party-Pack", "Click Flash")),
-                ("Pet", new Variant(Pack, "Party-Pack", "Slow Dance")),
+                (E("Harvest Dance"), new Variant(Pack, "Party-Pack", "Click Flash")),
+                (E("Pet"), new Variant(Pack, "Party-Pack", "Slow Dance")),
             ],
-            emote => index.OptionsOf("pack", emote));
+            target => index.OptionsOf("pack", target));
 
         // Slow Dance aendert auch den Tanz, Click Flash aber nicht Pet: Beide Wahlen bleiben bestehen.
         Assert.Equal(["Click Flash", "Slow Dance"], result["Party-Pack"]);
@@ -226,8 +228,8 @@ public class ModVariantsTests
         VariantSettings.Apply(
             index.LayoutOf("pack"),
             current,
-            [("Harvest Dance", new Variant(Pack, "Party-Pack", "Click Flash"))],
-            emote => index.OptionsOf("pack", emote));
+            [(E("Harvest Dance"), new Variant(Pack, "Party-Pack", "Click Flash"))],
+            target => index.OptionsOf("pack", target));
 
         Assert.Equal(["Slow Dance"], current["Party-Pack"]);
     }

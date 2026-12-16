@@ -140,6 +140,8 @@ public sealed partial class MainWindow
                 : Loc.T("Add to favourites", "Zu Favoriten hinzufügen")))
             UmschaltenPose(typ, index);
 
+        DrawPoseVarianten(typ, index);
+
         ImGui.EndPopup();
     }
 

@@ -53,6 +53,38 @@ public static class EmoteCatalog
     }
 
     /// <summary>
+    /// Die Sitz-Emotes je Haltung: Start-Emotes der EmoteMode-Zeilen mit ConditionMode 11 (die Haltungs-Modi). Die
+    /// Haltung ergibt sich daraus, welche Nullpose unter den ActionTimeline-Schluesseln des Emotes steht.
+    /// </summary>
+    public static IReadOnlyDictionary<uint, Stance> LoadSitStances(IDataManager data)
+    {
+        const byte StanceCondition = 11;
+        var result = new Dictionary<uint, Stance>();
+
+        var modes = data.GetExcelSheet<EmoteMode>();
+        var emotes = data.GetExcelSheet<Emote>();
+        if (modes is null || emotes is null)
+            return result;
+
+        foreach (var mode in modes)
+        {
+            if (mode.ConditionMode != StanceCondition || !emotes.TryGetRow(mode.StartEmote.RowId, out var emote))
+                continue;
+
+            foreach (var timeline in emote.ActionTimeline)
+            {
+                var key = timeline.ValueNullable?.Key.ExtractText();
+                if (!string.IsNullOrWhiteSpace(key)
+                    && PosePaths.StanceOfZeroKey(key.ToLowerInvariant()) is { } stance and not Stance.Idle)
+                    result[emote.RowId] = stance;
+            }
+        }
+
+        Plugin.Log.Information($"Stance emotes: {string.Join(", ", result.Select(kv => $"{kv.Key}={kv.Value}"))}.");
+        return result;
+    }
+
+    /// <summary>
     /// Haelt einmal im Log fest, welche Kategorie-Zeilen mit welchem Namen vorkommen, damit sich
     /// die Zeile der Ausdruecke im Spiel bestaetigen laesst.
     /// </summary>
