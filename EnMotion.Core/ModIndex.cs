@@ -290,6 +290,71 @@ public sealed class ModIndex
     public IReadOnlyList<ModRef> ModsOfStance(Stance stance) =>
         StanceVariantsOf(stance).Select(v => v.Entry.Variant.Mod).Distinct().ToList();
 
+    /// <summary>Alle Mods, die ein Emote oder eine Pose aendern.</summary>
+    public IReadOnlyList<ModRef> AllMods =>
+        modsByEmote.Values.SelectMany(l => l)
+            .Concat(poseEntries.Select(e => e.Variant.Mod))
+            .Distinct()
+            .ToList();
+
+    /// <summary>
+    /// Die uebergebenen Mods und alle, die mit einer von ihnen mindestens ein Emote oder eine Pose gemeinsam
+    /// aendern. Nur gegen diese kann eine von ihnen per Prioritaet gewinnen; der Index genuegt, Penumbra wird nicht gefragt.
+    /// </summary>
+    public IReadOnlyList<ModRef> RelatedMods(IEnumerable<ModRef> mods)
+    {
+        var start = mods.ToHashSet();
+        var emotes = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
+        var poses = new HashSet<PoseRef>();
+
+        foreach (var (variant, list) in emotesByVariant)
+        {
+            if (start.Contains(variant.Mod))
+                emotes.UnionWith(list);
+        }
+
+        foreach (var (variant, list) in posesByVariant)
+        {
+            if (start.Contains(variant.Mod))
+                poses.UnionWith(list);
+        }
+
+        var related = new HashSet<ModRef>(start);
+        foreach (var e in emotes)
+            related.UnionWith(ModsOf(e));
+        foreach (var p in poses)
+            related.UnionWith(ModsOf(p));
+
+        return related.ToList();
+    }
+
+    /// <summary>
+    /// Welche Emotes und Posen die Mod mit diesen gewaehlten Optionen aendert: die Standarddateien und jede
+    /// gewaehlte Option, soweit sie dem Index bekannt sind.
+    /// </summary>
+    public (IReadOnlySet<string> Emotes, IReadOnlySet<PoseRef> Poses) ChangedBy(
+        ModRef mod, IReadOnlyDictionary<string, IReadOnlyList<string>> options)
+    {
+        var emotes = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
+        var poses = new HashSet<PoseRef>();
+
+        void Add(Variant variant)
+        {
+            emotes.UnionWith(EmotesOf(variant));
+            poses.UnionWith(PosesOf(variant));
+        }
+
+        Add(new Variant(mod));
+
+        foreach (var (group, selected) in options)
+        {
+            foreach (var option in selected)
+                Add(new Variant(mod, group, option));
+        }
+
+        return (emotes, poses);
+    }
+
     /// <summary>Anzahl der Varianten mit mindestens einer Pose; fuer die Logzeile.</summary>
     public int PoseVariantCount => poseEntries.Count;
 

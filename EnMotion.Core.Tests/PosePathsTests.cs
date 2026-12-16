@@ -44,6 +44,8 @@ public class PosePathsTests
     [InlineData("chara/human/c0101/animation/a0001/bt_common/emote/pose1_loop.pap")]
     [InlineData("chara/human/c0101/animation/a0001/bt_common/emote_sp/pose01_loop.pap")]
     [InlineData("vfx/ocn/clickphone.avfx")]
+    // Ziffern anderer Schriften passen in .NET auf \d; aus einer fremden Mod duerfen sie keine Ausnahme ausloesen.
+    [InlineData("chara/human/c0101/animation/a0001/bt_common/emote/j_pose\u0661\u0662_loop.pap")]
     public void Anderes_ergibt_nichts(string path)
     {
         Assert.Null(PosePaths.Of(path));

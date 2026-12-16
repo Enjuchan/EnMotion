@@ -84,10 +84,7 @@ public static class ModVariants
 
     /// <summary>Waehlt die Variante fuer jede Pose der Haltung ab Index 1, die sie aendert.</summary>
     public static void ChooseStance(Stance stance, Variant variant) =>
-        Choose(ModdedEmotes.Index.PosesOf(variant)
-            .Where(p => p.Stance == stance && p.Index >= 1)
-            .Select(ChoiceTarget.ForPose)
-            .ToList(), variant);
+        Choose(StanceTargets(stance, variant), variant);
 
     public static void Reset(PoseRef pose) => Reset(ChoiceTarget.ForPose(pose));
 
@@ -172,6 +169,59 @@ public static class ModVariants
         book.Clear();
         PenumbraBridge.RemoveAllTemporary();
     }
+
+    /// <summary>Anzahl der Wahlen von EnMotion, Emotes und Posen zusammen.</summary>
+    public static int ChoiceCount => book.Count;
+
+    /// <summary>Der Knopf "Alle Varianten zuruecksetzen": wie <see cref="ResetAll"/>, mit Meldung bei einem Fehler.</summary>
+    public static void ResetEverything()
+    {
+        book.Clear();
+
+        // 1 ist "NothingChanged": Es war nichts zu entfernen.
+        var code = PenumbraBridge.RemoveAllTemporary();
+        if (code > 1 || code == PenumbraBridge.Failed)
+            ReportFailure(code);
+    }
+
+    /// <summary>Was ein Menue beim Oeffnen von Penumbra gelesen hat: die Einstellungen der Mods mit und ohne vorlaeufige.</summary>
+    public sealed record Stand(Dictionary<ModRef, ModState?> Current, Dictionary<ModRef, ModState?> Saved);
+
+    /// <summary>
+    /// Liest die Einstellungen der verwandten Mods und die gespeicherten der Mods, aus denen gewaehlt werden kann
+    /// oder die schon eine Wahl haben. Ein Aufruf je Mod; deshalb nur beim Oeffnen eines Menues und nach einer Wahl.
+    /// </summary>
+    public static Stand? ReadStand(IEnumerable<ModRef> candidates)
+    {
+        if (PenumbraBridge.GetOwnCollection() is not { } collection)
+            return null;
+
+        var chosen = book.Choices.Select(c => c.Variant.Mod);
+        var candidateList = candidates.Distinct().ToList();
+
+        // Nur Mods, die mit einer waehlbaren ein Emote oder eine Pose teilen, oder die schon eine Wahl haben, koennen die Vorschau aendern.
+        var current = new Dictionary<ModRef, ModState?>();
+        foreach (var mod in ModdedEmotes.Index.RelatedMods(candidateList).Concat(chosen).Distinct())
+            current[mod] = StateOf(collection, mod, ignoreTemporary: false);
+
+        var saved = new Dictionary<ModRef, ModState?>();
+        foreach (var mod in candidateList.Concat(chosen).Distinct())
+            saved[mod] = StateOf(collection, mod, ignoreTemporary: true);
+
+        return new Stand(current, saved);
+    }
+
+    /// <summary>Was die Wahl ausser ihrem Ziel aendert, berechnet aus dem gelesenen Stand ohne Penumbra-Aufruf.</summary>
+    public static VariantEffect Preview(Stand stand, Variant variant, IReadOnlyList<ChoiceTarget> targets) =>
+        VariantEffects.Compute(ModdedEmotes.Index, variant, targets, book.Choices,
+            m => stand.Current.GetValueOrDefault(m), m => stand.Saved.GetValueOrDefault(m));
+
+    /// <summary>Die Posen ab Index 1 der Haltung, die die Variante aendert, als Ziele einer Wahl.</summary>
+    public static IReadOnlyList<ChoiceTarget> StanceTargets(Stance stance, Variant variant) =>
+        ModdedEmotes.Index.PosesOf(variant)
+            .Where(p => p.Stance == stance && p.Index >= 1)
+            .Select(ChoiceTarget.ForPose)
+            .ToList();
 
     /// <summary>Setzt die Mod mit den Wahlen aller ihrer Emotes zusammen oder entfernt die Einstellung, wenn keine Wahl bleibt.</summary>
     private static int Apply(Guid collection, ModRef mod)

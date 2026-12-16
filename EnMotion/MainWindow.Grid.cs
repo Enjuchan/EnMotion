@@ -577,14 +577,9 @@ public sealed partial class MainWindow
 
         if (!m.IsModded)
             ImGui.TextColored(Theme.Muted, Loc.T("Not modded", "Nicht gemoddet"));
-        else
-        {
-            ImGui.TextColored(Theme.Muted, $"{Loc.T("Mods", "Mods")}: {string.Join(", ", m.Mods)}");
-
-            if (m.NoneActive)
-                ImGui.TextColored(Theme.Muted,
-                    Loc.T("No mod active - right-click to choose a variant", "Keine Mod aktiv – Rechtsklick wählt eine Variante"));
-        }
+        else if (m.NoneActive)
+            ImGui.TextColored(Theme.Muted,
+                Loc.T("No mod active - right-click to choose a variant", "Keine Mod aktiv – Rechtsklick wählt eine Variante"));
 
         ImGui.TextColored(Theme.Muted, zustand);
 

@@ -21,7 +21,7 @@ public static partial class PosePaths
     [GeneratedRegex(@"/animation/[^/]+/bt_common/(?<key>[^/]+/[^/]+)\.pap$", RegexOptions.CultureInvariant)]
     private static partial Regex PathPattern();
 
-    [GeneratedRegex(@"^emote/(?<prefix>|s_|j_|l_)pose(?<n>\d{2})_(loop|start)$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^emote/(?<prefix>|s_|j_|l_)pose(?<n>[0-9]{2})_(loop|start)$", RegexOptions.CultureInvariant)]
     private static partial Regex NumberedPattern();
 
     /// <summary>Haltung und Index zum Spielpfad oder null, wenn der Pfad keine erfasste Pose ist.</summary>
@@ -41,7 +41,7 @@ public static partial class PosePaths
         if (!match.Success)
             return null;
 
-        var number = int.Parse(match.Groups["n"].Value);
+        var number = int.Parse(match.Groups["n"].Value, System.Globalization.CultureInfo.InvariantCulture);
         return match.Groups["prefix"].Value switch
         {
             "" => new PoseRef(Stance.Idle, number),

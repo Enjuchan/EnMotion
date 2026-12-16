@@ -123,20 +123,34 @@ public sealed partial class MainWindow
 
     /// <summary>Posen als Text, in der Oberflaeche ab 1 gezaehlt, je Haltung eine Gruppe: "Pose 2, 3, 4".</summary>
     private static string PosenText(IEnumerable<PoseRef> posen, bool mitHaltung) =>
-        string.Join("; ", posen
+        string.Join("; ", PosenGruppen(posen, mitHaltung));
+
+    private static IEnumerable<string> PosenGruppen(IEnumerable<PoseRef> posen, bool mitHaltung) =>
+        posen
             .GroupBy(p => p.Stance)
             .Select(g => (mitHaltung ? StanceName(g.Key) + ": " : string.Empty)
-                + "Pose " + string.Join(", ", g.Select(p => p.Index + 1).Order())));
+                + "Pose " + string.Join(", ", g.Select(p => p.Index + 1).Order()));
+
+    private const int Grenze = 8;
+
+    /// <summary>Die ersten Eintraege, mit "und N weitere" dahinter, damit der Tooltip kurz bleibt.</summary>
+    private static string Begrenzt(IReadOnlyList<string> eintraege, string trenner = ", ")
+    {
+        var liste = string.Join(trenner, eintraege.Take(Grenze));
+        if (eintraege.Count > Grenze)
+            liste += Loc.T($" and {eintraege.Count - Grenze} more", $" und {eintraege.Count - Grenze} weitere");
+
+        return liste;
+    }
 
     /// <summary>
-    /// Tooltip einer Variante: die Gruppe und was sie ausser dem Gewaehlten sonst aendert. Welche Emotes und Posen
-    /// schon ueber den Ort der Wahl erkennbar sind, bestimmen die beiden Filter.
+    /// Tooltip einer Variante: die Gruppe, was sie ausser dem Gewaehlten sonst aendert und was die Wahl in der Mod
+    /// und gegenueber anderen Mods bewirkt. Welche Emotes und Posen schon ueber den Ort der Wahl erkennbar sind,
+    /// bestimmen die beiden Filter.
     /// </summary>
     private static string VariantenHinweis(Variant variant, Func<string, bool> andereEmote, Func<PoseRef, bool> anderePosen,
-        string nichtsWeiter)
+        string nichtsWeiter, VariantEffect wirkung)
     {
-        const int Grenze = 8;
-
         var emotes = ModdedEmotes.Index.EmotesOf(variant).Where(andereEmote).ToList();
         var posen = ModdedEmotes.Index.PosesOf(variant).Where(anderePosen).ToList();
 
@@ -146,13 +160,7 @@ public sealed partial class MainWindow
             zeilen.Add($"{Loc.T("Group", "Gruppe")}: {variant.Group}");
 
         if (emotes.Count > 0)
-        {
-            var liste = string.Join(", ", emotes.Take(Grenze));
-            if (emotes.Count > Grenze)
-                liste += Loc.T($" and {emotes.Count - Grenze} more", $" und {emotes.Count - Grenze} weitere");
-
-            zeilen.Add(Loc.T($"Also changes: {liste}", $"Ändert auch: {liste}"));
-        }
+            zeilen.Add(Loc.T($"Also changes: {Begrenzt(emotes)}", $"Ändert auch: {Begrenzt(emotes)}"));
 
         if (posen.Count > 0)
         {
@@ -160,10 +168,61 @@ public sealed partial class MainWindow
             zeilen.Add(Loc.T($"Also changes poses: {liste}", $"Ändert auch Posen: {liste}"));
         }
 
-        if (emotes.Count == 0 && posen.Count == 0)
+        if (wirkung.TurnedOff.Count > 0)
+        {
+            var liste = Begrenzt(wirkung.TurnedOff.Select(v => v.Option!).ToList());
+            zeilen.Add(Loc.T($"Turns off in this mod: {liste}", $"Schaltet in dieser Mod ab: {liste}"));
+        }
+
+        if (wirkung.LostEmotes.Count > 0)
+            zeilen.Add(Loc.T($"Drops emotes: {Begrenzt(wirkung.LostEmotes.ToList())}",
+                $"Entfällt bei Emotes: {Begrenzt(wirkung.LostEmotes.ToList())}"));
+
+        if (wirkung.LostPoses.Count > 0)
+        {
+            var liste = Begrenzt(PosenGruppen(wirkung.LostPoses, true).ToList(), "; ");
+            zeilen.Add(Loc.T($"Drops poses: {liste}", $"Entfällt bei Posen: {liste}"));
+        }
+
+        foreach (var o in wirkung.Overtaken.Take(Grenze))
+        {
+            var liste = Begrenzt(o.Emotes.Concat(PosenGruppen(o.Poses, true)).ToList(), "; ");
+            zeilen.Add(Loc.T($"Higher priority: wins over {o.Mod.Name} at {liste}",
+                $"Höhere Priorität: setzt sich gegen {o.Mod.Name} durch bei {liste}"));
+        }
+
+        if (wirkung.Overtaken.Count > Grenze)
+            zeilen.Add(Loc.T($"... and {wirkung.Overtaken.Count - Grenze} more mods",
+                $"... und {wirkung.Overtaken.Count - Grenze} weitere Mods"));
+
+        if (emotes.Count == 0 && posen.Count == 0 && wirkung.IsEmpty)
             zeilen.Add(nichtsWeiter);
 
         return string.Join("\n", zeilen);
+    }
+
+    // Die Einstellungen, aus denen die Tooltips rechnen: beim Oeffnen eines Menues und nach einer Wahl gelesen.
+    private ModVariants.Stand? stand;
+
+    private VariantEffect Wirkung(Variant v, IReadOnlyList<ChoiceTarget> ziele) =>
+        stand is null ? VariantEffect.None : ModVariants.Preview(stand, v, ziele);
+
+    /// <summary>Der Eintrag am Ende eines Varianten-Menues, solange EnMotion Wahlen gesetzt hat.</summary>
+    private void DrawAllesZuruecksetzen()
+    {
+        if (ModVariants.ChoiceCount == 0)
+            return;
+
+        ImGui.Separator();
+        if (ImGui.Selectable(Loc.T("Reset all variants", "Alle Varianten zurücksetzen")))
+            AllesZuruecksetzen();
+    }
+
+    private void AllesZuruecksetzen()
+    {
+        ModVariants.ResetEverything();
+        variantEmote = 0;
+        variantPose = null;
     }
 
     /// <summary>
@@ -181,7 +240,10 @@ public sealed partial class MainWindow
         var haltungVarianten = stance is { } s ? index.StanceVariantsOf(s) : [];
 
         if (emoteZeilen.Count == 0 && haltungVarianten.Count == 0)
+        {
+            DrawAllesZuruecksetzen();
             return;
+        }
 
         ImGui.Separator();
 
@@ -190,9 +252,12 @@ public sealed partial class MainWindow
         {
             wirkend = emoteZeilen.Count > 0 ? ModVariants.Effective(m) : null;
             wirkendPosen = stance is { } st && haltungVarianten.Count > 0 ? ModVariants.EffectiveInStance(st) : [];
+            stand = ModVariants.ReadStand(emoteZeilen.Select(z => z.Variant.Mod)
+                .Concat(haltungVarianten.Select(v => v.Entry.Variant.Mod)));
             variantEmote = id;
         }
 
+        var emoteZiele = new[] { ChoiceTarget.ForEmote(name, id) };
         var haltungZeilen = haltungVarianten
             .Select(v => new VarZeile(v.Entry.Variant, PosenText(v.Poses, false)))
             .ToList();
@@ -224,7 +289,8 @@ public sealed partial class MainWindow
                 v => VariantenHinweis(v,
                     e => !string.Equals(e, name, StringComparison.CurrentCultureIgnoreCase),
                     p => !(p.Stance == stance && p.Index == 0),
-                    Loc.T("Changes no other emote.", "Ändert kein weiteres Emote.")));
+                    Loc.T("Changes no other emote.", "Ändert kein weiteres Emote."),
+                    Wirkung(v, emoteZiele)));
 
             if (ModVariants.HasChoice(id)
                 && ImGui.Selectable(Loc.T("Back to Penumbra setting", "Zurück zur Penumbra-Einstellung")))
@@ -248,7 +314,8 @@ public sealed partial class MainWindow
                 },
                 v => VariantenHinweis(v, _ => true,
                     p => !(p.Stance == haltung && p.Index >= 1),
-                    Loc.T("Changes nothing else.", "Ändert nichts weiter.")));
+                    Loc.T("Changes nothing else.", "Ändert nichts weiter."),
+                    Wirkung(v, ModVariants.StanceTargets(haltung, v))));
 
             if (ModVariants.HasPoseChoices(haltung)
                 && ImGui.Selectable(Loc.T("Reset poses", "Posen zurücksetzen")))
@@ -257,6 +324,8 @@ public sealed partial class MainWindow
                 variantEmote = 0;
             }
         }
+
+        DrawAllesZuruecksetzen();
     }
 
     /// <summary>Ob die Variante fuer jede ihrer Posen ab Index 1 in der Haltung wirkt.</summary>
@@ -276,7 +345,10 @@ public sealed partial class MainWindow
         var zeilen = ModdedEmotes.Index.VariantsOf(pose).Select(e => new VarZeile(e.Variant)).ToList();
 
         if (zeilen.Count == 0)
+        {
+            DrawAllesZuruecksetzen();
             return;
+        }
 
         ImGui.Separator();
         ImGui.TextColored(Theme.Muted, Loc.T("Variant", "Variante"));
@@ -284,8 +356,11 @@ public sealed partial class MainWindow
         if (ImGui.IsWindowAppearing() || variantPose != pose)
         {
             wirkend = ModVariants.Effective(pose);
+            stand = ModVariants.ReadStand(zeilen.Select(z => z.Variant.Mod));
             variantPose = pose;
         }
+
+        var poseZiele = new[] { ChoiceTarget.ForPose(pose) };
 
         var breite = VariantenBreite(zeilen);
         DrawVariantenSuche(breite);
@@ -298,7 +373,8 @@ public sealed partial class MainWindow
                 variantPose = null;
             },
             v => VariantenHinweis(v, _ => true, p => p != pose,
-                Loc.T("Changes no other pose.", "Ändert keine weitere Pose.")));
+                Loc.T("Changes no other pose.", "Ändert keine weitere Pose."),
+                Wirkung(v, poseZiele)));
 
         if (ModVariants.HasChoice(pose)
             && ImGui.Selectable(Loc.T("Back to Penumbra setting", "Zurück zur Penumbra-Einstellung")))
@@ -306,5 +382,7 @@ public sealed partial class MainWindow
             ModVariants.Reset(pose);
             variantPose = null;
         }
+
+        DrawAllesZuruecksetzen();
     }
 }

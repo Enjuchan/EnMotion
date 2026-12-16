@@ -90,5 +90,10 @@ public sealed class VariantBook
     /// <summary>Die Wahlen aller Emotes und Posen in dieser Mod, in der Reihenfolge, in der sie getroffen wurden.</summary>
     public IReadOnlyList<Choice> ChoicesIn(ModRef mod) => choices.Where(c => c.Variant.Mod == mod).ToList();
 
+    public int Count => choices.Count;
+
+    /// <summary>Alle Wahlen, in der Reihenfolge, in der sie getroffen wurden.</summary>
+    public IReadOnlyList<Choice> Choices => choices.ToList();
+
     public void Clear() => choices.Clear();
 }

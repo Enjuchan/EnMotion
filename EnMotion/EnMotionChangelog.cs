@@ -5,6 +5,17 @@ public static class EnMotionChangelog
 {
     public static readonly IReadOnlyList<ChangelogEntry> Entries =
     [
+        new("0.2.7.0", "2026-12-16",
+        [
+            new("Choosing a variant changes the whole mod in Penumbra, so it can also change other emotes or your idle pose. The tooltip of each entry in the Variant list now shows this before you click: which options of the mod get turned off, which emotes and poses drop out with them, and which other mods it now wins against.",
+                "Eine Variante zu wählen ändert in Penumbra die ganze Mod und kann dadurch auch andere Emotes oder deine Idle-Pose ändern. Der Tooltip jedes Eintrags unter Variante zeigt das jetzt vor dem Klick: welche Optionen der Mod abgeschaltet werden, welche Emotes und Posen damit wegfallen und gegen welche anderen Mods sie sich jetzt durchsetzt."),
+            new("New \"Variants: N\" mark in the header while EnMotion has chosen variants. Click it to undo all of them at once and return to your Penumbra settings. \"Reset all variants\" at the bottom of every Variant menu does the same, also in the compact view.",
+                "Neue Marke „Varianten: N“ im Kopfband, solange EnMotion Varianten gewählt hat. Ein Klick nimmt alle auf einmal zurück, danach gelten wieder deine Penumbra-Einstellungen. „Alle Varianten zurücksetzen“ unten in jedem Varianten-Menü macht dasselbe, auch in der Kompaktansicht."),
+            new("The tile tooltip no longer lists every mod of the emote; the right-click menu shows them.",
+                "Der Tooltip einer Kachel listet nicht mehr alle Mods des Emotes auf; die zeigt das Rechtsklick-Menü."),
+            new("A mod with unusual digits in a pose file name can no longer stop the emote list from loading.",
+                "Eine Mod mit ungewöhnlichen Ziffern im Dateinamen einer Pose kann den Aufbau der Emote-Liste nicht mehr verhindern."),
+        ]),
         new("0.2.6.0", "2026-12-16",
         [
             new("Poses have variants too: right-click a pose chip in the Poses tab or in the favourites row to choose which mod or option plays that pose. Covered are standing, sitting in a chair, sitting on the ground and dozing. Options such as \"Kitty Cuddles\" from Eorzean Nightlife, which change sitting poses instead of an emote, now show up.",

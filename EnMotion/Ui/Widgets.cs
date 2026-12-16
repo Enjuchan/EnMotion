@@ -78,6 +78,31 @@ public static class Widgets
     /// <summary>Statusmarkierung: grüner, gelber oder roter Punkt mit Namen.</summary>
     public static void StatusPill(string text, Vector4 dot) => Pill(text, Theme.Border, Theme.Text, dot);
 
+    /// <summary>
+    /// Anklickbare Markierung im Aussehen der <see cref="StatusPill"/>: Punkt, Text und Rahmen, beim Überfahren mit
+    /// Hintergrund und Akzentrahmen wie der <see cref="LanguagePill"/>. Gibt zurück, ob sie angeklickt wurde.
+    /// </summary>
+    public static bool ClickPill(string id, string text, Vector4 dot, string tooltip)
+    {
+        var draw = ImGui.GetWindowDrawList();
+        var pos = ImGui.GetCursorScreenPos();
+        var size = new Vector2(PillWidth(text, true), ImGui.CalcTextSize(text).Y + 6);
+
+        var clicked = ImGui.InvisibleButton($"##{id}", size);
+        var hovered = ImGui.IsItemHovered();
+
+        if (hovered)
+            draw.AddRectFilled(pos, pos + size, Theme.U32(Theme.Hover), size.Y / 2);
+        draw.AddRect(pos, pos + size, Theme.U32(hovered ? Theme.AccentLight : Theme.Border), size.Y / 2, ImDrawFlags.None, 1f);
+        draw.AddCircleFilled(new Vector2(pos.X + 12, pos.Y + size.Y / 2), 3f, Theme.U32(dot));
+        draw.AddText(new Vector2(pos.X + 20, pos.Y + 3), Theme.U32(Theme.Text), text);
+
+        if (hovered)
+            ImGui.SetTooltip(tooltip);
+
+        return clicked;
+    }
+
     /// <summary>Breite einer Markierung, zum rechtsbündigen Ausrichten.</summary>
     public static float PillWidth(string text, bool withDot) => ImGui.CalcTextSize(text).X + 18 + (withDot ? 11f : 0f);
 

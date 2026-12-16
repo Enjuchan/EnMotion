@@ -310,15 +310,23 @@ public sealed partial class MainWindow : Window
 
     private void DrawStatusMarken()
     {
-        var marken = new List<(string Text, Vector4 Punkt, string Tooltip)>();
+        var marken = new List<(string Text, Vector4 Punkt, string Tooltip, bool Klick)>();
+
+        // Die Marke der Wahlen steht vorn und ist als einzige anklickbar; sie fehlt, solange EnMotion nichts gesetzt hat.
+        var wahlen = ModVariants.ChoiceCount;
+        if (wahlen > 0)
+            marken.Add((Loc.T($"Variants: {wahlen}", $"Varianten: {wahlen}"), Theme.Accent,
+                Loc.T("EnMotion has chosen variants in Penumbra. Click to undo all of them.",
+                    "EnMotion hat Varianten in Penumbra gewählt. Klick nimmt alle zurück."), true));
 
         if (EmoteLaeuft())
-            marken.Add((Loc.T("Emote running", "Emote läuft"), Theme.Accent, Loc.T("An emote is playing right now.", "Gerade läuft ein Emote.")));
+            marken.Add((Loc.T("Emote running", "Emote läuft"), Theme.Accent, Loc.T("An emote is playing right now.", "Gerade läuft ein Emote."), false));
 
         var da = PenumbraDa();
         marken.Add(("Penumbra", da ? Theme.Success : Theme.Danger,
             da ? Loc.T("Penumbra is loaded.", "Penumbra ist geladen.")
-               : Loc.T($"Penumbra can't be reached: {PenumbraBridge.LastError}", $"Penumbra ist nicht erreichbar: {PenumbraBridge.LastError}")));
+               : Loc.T($"Penumbra can't be reached: {PenumbraBridge.LastError}", $"Penumbra ist nicht erreichbar: {PenumbraBridge.LastError}"),
+            false));
 
         var abstand = ImGui.GetStyle().ItemSpacing.X;
         var breite = marken.Sum(m => Widgets.PillWidth(m.Text, true)) + abstand * (marken.Count - 1)
@@ -330,6 +338,14 @@ public sealed partial class MainWindow : Window
         {
             if (i > 0)
                 ImGui.SameLine();
+
+            if (marken[i].Klick)
+            {
+                if (Widgets.ClickPill("wahlen", marken[i].Text, marken[i].Punkt, marken[i].Tooltip))
+                    AllesZuruecksetzen();
+
+                continue;
+            }
 
             Widgets.StatusPill(marken[i].Text, marken[i].Punkt);
             if (ImGui.IsItemHovered())
